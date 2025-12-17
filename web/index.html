@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>База данных - Главная</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="index.html">
+                <i class="bi bi-database"></i> База данных
+            </a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav me-auto">
+                    <li class="nav-item">
+                        <a class="nav-link active" href="index.html">Главная</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="alternative.html">Альтернативная форма</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="view.html">Представление (VIEW)</a>
+                    </li>
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle" href="#" id="tasksDropdown" role="button" data-bs-toggle="dropdown">
+                            Задачи
+                        </a>
+                        <ul class="dropdown-menu">
+                            <li><a class="dropdown-item" href="task1.html">Задача-1</a></li>
+                            <li><a class="dropdown-item" href="task2.html">Задача-2</a></li>
+                            <li><a class="dropdown-item" href="task3.html">Задача-3</a></li>
+                        </ul>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container-fluid mt-4">
+        <div class="row mb-3">
+            <div class="col-12">
+                <h1 class="display-5">Управление базой данных</h1>
+                <p class="lead">Просмотр и редактирование таблиц: Parts, LaborCosts, PartsAssembly</p>
+            </div>
+        </div>
+
+        <!-- Хранимая процедура -->
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header bg-primary text-white">
+                        <h5 class="mb-0">Хранимая процедура: Сумма цен деталей</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-md-4">
+                                <input type="text" class="form-control" id="productCodeInput" placeholder="Введите код изделия (например: CAR-SEDAN-2025)">
+                            </div>
+                            <div class="col-md-2">
+                                <button class="btn btn-primary" onclick="callStoredProcedure()">
+                                    <i class="bi bi-calculator"></i> Вычислить
+                                </button>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Результат:</label>
+                                <div class="alert alert-info mb-0" id="procedureResult">
+                                    Введите код изделия и нажмите "Вычислить"
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Таблица Parts -->
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header bg-success text-white d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0">Таблица: Parts (Детали)</h5>
+                        <button class="btn btn-light btn-sm" onclick="showAddPartModal()">
+                            <i class="bi bi-plus-circle"></i> Добавить
+                        </button>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-striped table-hover" id="partsTable">
+                                <thead>
+                                    <tr>
+                                        <th>ID</th>
+                                        <th>Код детали</th>
+                                        <th>Тип</th>
+                                        <th>Наименование</th>
+                                        <th>Единица измерения</th>
+                                        <th>Плановая цена</th>
+                                        <th>Действия</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="partsTableBody">
+                                    <tr>
+                                        <td colspan="7" class="text-center">Загрузка данных...</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Таблица LaborCosts -->
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header bg-warning text-dark d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0">Таблица: LaborCosts (Нормы затрат труда)</h5>
+                        <button class="btn btn-dark btn-sm" onclick="showAddLaborCostModal()">
+                            <i class="bi bi-plus-circle"></i> Добавить
+                        </button>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-striped table-hover" id="laborCostsTable">
+                                <thead>
+                                    <tr>
+                                        <th>Код изделия</th>
+                                        <th>Номер операции</th>
+                                        <th>Код работы</th>
+                                        <th>Разряд рабочего</th>
+                                        <th>Тарифный код</th>
+                                        <th>Подготовительное время (мин)</th>
+                                        <th>Штучное время (мин)</th>
+                                        <th>Действия</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="laborCostsTableBody">
+                                    <tr>
+                                        <td colspan="8" class="text-center">Загрузка данных...</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Таблица PartsAssembly -->
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header bg-info text-white d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0">Таблица: PartsAssembly (Пооперационная сборка)</h5>
+                        <button class="btn btn-light btn-sm" onclick="showAddPartsAssemblyModal()">
+                            <i class="bi bi-plus-circle"></i> Добавить
+                        </button>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-striped table-hover" id="partsAssemblyTable">
+                                <thead>
+                                    <tr>
+                                        <th>Код изделия</th>
+                                        <th>Код детали</th>
+                                        <th>Номер операции</th>
+                                        <th>Количество на операцию</th>
+                                        <th>Действия</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="partsAssemblyTableBody">
+                                    <tr>
+                                        <td colspan="5" class="text-center">Загрузка данных...</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Модальное окно для Parts -->
+    <div class="modal fade" id="partModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="partModalTitle">Добавить деталь</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="partForm">
+                        <input type="hidden" id="partId">
+                        <div class="mb-3">
+                            <label for="partCode" class="form-label">Код детали *</label>
+                            <input type="text" class="form-control" id="partCode" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="partType" class="form-label">Тип детали *</label>
+                            <select class="form-select" id="partType" required>
+                                <option value="">Выберите тип</option>
+                                <option value="P">Покупная (P)</option>
+                                <option value="S">Собственного производства (S)</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label for="partName" class="form-label">Наименование *</label>
+                            <input type="text" class="form-control" id="partName" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="partUnit" class="form-label">Единица измерения *</label>
+                            <input type="text" class="form-control" id="partUnit" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="partPlanPrice" class="form-label">Плановая цена *</label>
+                            <input type="number" step="0.01" min="0.01" class="form-control" id="partPlanPrice" required>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Отмена</button>
+                    <button type="button" class="btn btn-primary" onclick="savePart()">Сохранить</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Модальное окно для LaborCosts -->
+    <div class="modal fade" id="laborCostModal" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="laborCostModalTitle">Добавить норму затрат труда</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="laborCostForm">
+                        <input type="hidden" id="laborCostProductCode">
+                        <input type="hidden" id="laborCostOperationNum">
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="laborCostProductCodeInput" class="form-label">Код изделия *</label>
+                                <input type="text" class="form-control" id="laborCostProductCodeInput" required>
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label for="laborCostOperationNumInput" class="form-label">Номер операции *</label>
+                                <input type="number" class="form-control" id="laborCostOperationNumInput" required>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="laborCostJobCode" class="form-label">Код работы *</label>
+                                <input type="number" class="form-control" id="laborCostJobCode" required>
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label for="laborCostWorkerGrade" class="form-label">Разряд рабочего *</label>
+                                <input type="number" class="form-control" id="laborCostWorkerGrade" required>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="laborCostTarrifCode" class="form-label">Тарифный код *</label>
+                                <input type="number" class="form-control" id="laborCostTarrifCode" required>
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label for="laborCostPrepTime" class="form-label">Подготовительное время (мин) *</label>
+                                <input type="number" class="form-control" id="laborCostPrepTime" required>
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label for="laborCostPieceTime" class="form-label">Штучное время (мин) *</label>
+                            <input type="number" class="form-control" id="laborCostPieceTime" required>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Отмена</button>
+                    <button type="button" class="btn btn-primary" onclick="saveLaborCost()">Сохранить</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Модальное окно для PartsAssembly -->
+    <div class="modal fade" id="partsAssemblyModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="partsAssemblyModalTitle">Добавить сборку</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="partsAssemblyForm">
+                        <input type="hidden" id="partsAssemblyProductCode">
+                        <input type="hidden" id="partsAssemblyPartCode">
+                        <input type="hidden" id="partsAssemblyOperationNum">
+                        <div class="mb-3">
+                            <label for="partsAssemblyProductCodeInput" class="form-label">Код изделия *</label>
+                            <input type="text" class="form-control" id="partsAssemblyProductCodeInput" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="partsAssemblyPartCodeInput" class="form-label">Код детали *</label>
+                            <input type="text" class="form-control" id="partsAssemblyPartCodeInput" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="partsAssemblyOperationNumInput" class="form-label">Номер операции *</label>
+                            <input type="number" class="form-control" id="partsAssemblyOperationNumInput" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="partsAssemblyQuantity" class="form-label">Количество на операцию *</label>
+                            <input type="number" class="form-control" id="partsAssemblyQuantity" required>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Отмена</button>
+                    <button type="button" class="btn btn-primary" onclick="savePartsAssembly()">Сохранить</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>

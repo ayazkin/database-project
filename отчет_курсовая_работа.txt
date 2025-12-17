@@ -1,0 +1,525 @@
+Казанский (Приволжский) федеральный университет
+
+Институт вычислительной математики и информационных технологий
+
+01.03.02 «Прикладная математика и информатика»
+
+
+
+
+
+
+
+
+
+Курсовая работа по базам данных
+
+студента гр. 09 – 314                                          
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Студент группы 09-314                                         /                               /                                      
+
+				             	  (подпись)                                  (ФИО)
+
+
+
+
+
+
+
+
+
+
+
+
+
+Казань 2025 
+
+ВВЕДЕНИЕ.
+
+Курсовая работа представляет собой реализацию практической работы по дисциплине базы данных. Состоит из трёх частей выполняемых последовательно. Отчёт пишется по завершении практики с описанием получившегося приложения. Первая часть посвящена серверной разработке - созданию базы данных, таблиц, связей, триггеров и хранимых процедур. Вторая часть - разработка клиентского приложения с отображением данных с сервера. Третья часть - реализация сложных запросов к базе данных с использованием теоретических основ баз данных. 
+
+ 
+
+ПЕРВАЯ ЧАСТЬ.
+
+1) Созданы три таблицы 
+
+   Описание таблиц включает использование (хотя бы по одному разу): NOT NULL, DEFAULT, PRIMARY KEY, CHECK и IDENTITY (GENERATED ALWAYS AS IDENTITY в PostgreSQL).
+
+Исходные данные:
+
+Таблица Parts (Детали)
+Содержит сведения о деталях, используемых при сборке изделий.
+
+•	PartID – идентификатор детали (автоинкремент);
+•	PartCode – код детали;
+•	PartType – тип детали;
+•	PartName – наименование детали;
+•	Unit – единица измерения;
+•	PlanPrice – плановая цена за единицу.
+
+Таблица LaborCosts (Трудоёмкости)
+Содержит информацию о трудоёмкостях операций для различных продуктов.
+
+•	ProductCode – код продукта;
+•	OperationNum – номер операции;
+•	JobCode – код работы;
+•	WorkerGrade – разряд рабочего;
+•	TarrifCode – код тарифа;
+•	PrepTimeInMin – подготовительное время в минутах;
+•	PieceTimeInMin – штучное время в минутах.
+
+Таблица PartsAssembly (Сборка деталей)
+Содержит информацию о количестве деталей, необходимых для каждой операции сборки продукта.
+
+•	ProductCode – код продукта;
+•	PartCode – код детали;
+•	OperationNum – номер операции;
+•	QuantityPerOper – количество деталей на операцию.
+
+LaborCosts <–>> PartsAssembly <<–> Parts
+
+CREATE TABLE IF NOT EXISTS Parts (
+  PartID INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  PartCode VARCHAR(30) NOT NULL UNIQUE,
+  PartType CHAR(1) NOT NULL,
+  PartName VARCHAR(30) NOT NULL,
+  Unit VARCHAR(15) NOT NULL,
+  PlanPrice DECIMAL(12, 2) NOT NULL CHECK(PlanPrice > 0)
+);
+
+CREATE TABLE IF NOT EXISTS LaborCosts (
+  ProductCode VARCHAR(30) NOT NULL,
+  OperationNum INT NOT NULL,
+  JobCode INT NOT NULL,
+  WorkerGrade INT NOT NULL DEFAULT 1,
+  TarrifCode INT NOT NULL,
+  PrepTimeInMin DECIMAL(12, 2) NOT NULL,
+  PieceTimeInMin DECIMAL(12, 2) NOT NULL,
+  PRIMARY KEY(ProductCode, OperationNum)
+);
+
+CREATE TABLE IF NOT EXISTS PartsAssembly (
+  ProductCode VARCHAR(30) NOT NULL,
+  PartCode VARCHAR(30) NOT NULL,
+  OperationNum INT NOT NULL,
+  QuantityPerOper INT NOT NULL,
+  PRIMARY KEY(ProductCode, PartCode, OperationNum),
+  CONSTRAINT PartCode_fk FOREIGN KEY (PartCode) REFERENCES Parts(PartCode),
+  CONSTRAINT OperationNum_fk FOREIGN KEY (ProductCode, OperationNum)  
+    REFERENCES LaborCosts (ProductCode, OperationNum)
+    ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+Параметр NOT NULL вводится для контроля начального заполнения поля при его обработке.
+
+Параметр DEFAULT задает значение соответствующего поля по умолчанию (WorkerGrade INT NOT NULL DEFAULT 1).
+
+PRIMARY KEY – ограничение, указывающее, что в данной таблице данное поле представляет собой первичный ключ.
+
+GENERATED ALWAYS AS IDENTITY – аналог IDENTITY в SQL Server, автоматически генерирует уникальные значения для поля PartID.
+
+CHECK(PlanPrice > 0) – ограничение проверки, гарантирующее, что цена детали всегда положительна.
+
+2) Описаны две межтабличные связи:
+
+•	Одна без использования системного каскадного удаления и обновления. К этой связи определены два триггера, один из них на каскадное удаление в дочерней таблице.
+
+•	Другая с использованием системного каскадного удаления и обновления (ON DELETE CASCADE ON UPDATE CASCADE).
+
+•	Создана хранимая процедура с выходными параметрами.
+
+Триггер 1 (каскадное удаление деталей):
+
+CREATE OR REPLACE FUNCTION trg_parts_cascade_delete()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  DELETE FROM PartsAssembly
+  WHERE PartCode = OLD.PartCode;
+  RETURN OLD;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS parts_cascade_delete ON Parts;
+
+CREATE TRIGGER parts_cascade_delete
+BEFORE DELETE ON Parts
+FOR EACH ROW
+EXECUTE FUNCTION trg_parts_cascade_delete();
+
+Триггер 2 (проверка количества деталей на операцию):
+
+CREATE OR REPLACE FUNCTION partAssembly_validate_qty()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+	IF NEW.QuantityPerOper IS NULL OR NEW.QuantityPerOper <= 0 OR NEW.QuantityPerOper >= 1000 THEN
+	RAISE EXCEPTION 'QuantityPerOper must be > 0 or < 1000, got %', NEW.QuantityPerOper;
+	END IF;
+	RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS partsAssembly_validate_trg ON PartsAssembly;
+
+CREATE TRIGGER partsassembly_validate_trg
+BEFORE INSERT OR UPDATE ON PartsAssembly
+FOR EACH ROW
+EXECUTE FUNCTION partAssembly_validate_qty();
+
+Хранимая процедура (подсчет общей суммы цен деталей для продукта):
+
+CREATE OR REPLACE PROCEDURE Get_sum_price(IN p_ProductCode VARCHAR(30), OUT total DECIMAL(14,2))
+LANGUAGE plpgsql
+AS $$
+BEGIN
+	SELECT SUM(p.PlanPrice * pa.QuantityPerOper) INTO total
+	FROM Parts p, PartsAssembly pa
+	WHERE p.partCode = pa.partCode
+		AND pa.ProductCode = p_ProductCode
+	GROUP BY pa.ProductCode;
+END;
+$$;
+
+Связь между Parts и PartsAssembly реализована без системного каскада, но с триггером для каскадного удаления.
+
+Связь между LaborCosts и PartsAssembly реализована с использованием системного каскадного удаления и обновления (ON DELETE CASCADE ON UPDATE CASCADE).
+
+3) Подготовлен SQL-script для загрузки данных в таблицы и данные загружены (не менее пяти строк в каждой таблице). База данных корректна в смысле явно описанных ограничений целостности.
+
+BEGIN;
+
+----------- PARTS ---------------------
+INSERT INTO Parts (PartCode, PartType, PartName, Unit, PlanPrice) VALUES
+  ('ENG-ASM',  'E', 'Двигатель в сборе',          'шт', 3500.00),
+  ('RAD-COOL', 'E', 'Радиатор охлаждения',        'шт',  220.00),
+  ('ECU-BASE', 'E', 'Блок управления (ЭБУ)',      'шт',  180.00),
+  ('BAT-12V',  'E', 'Аккумулятор 12V',            'шт',  120.00),
+  ('HDR-L',    'L', 'Фара левая',                 'шт',   95.00),
+  ('HDR-R',    'L', 'Фара правая',                'шт',   95.00),
+  ('STR-WHL',  'S', 'Руль',                       'шт',   75.00),
+  ('STR-RACK', 'S', 'Реечный механизм рулевой',   'шт',  260.00),
+  ('BRK-DISC', 'B', 'Тормозной диск (передний)',  'шт',   85.00),
+  ('TIRE-205', 'W', 'Шина 205/55 R16',            'шт',   70.00);
+
+-- ===== LABORCOSTS =====
+INSERT INTO LaborCosts (ProductCode, OperationNum, JobCode, WorkerGrade, TarrifCode, PrepTimeInMin, PieceTimeInMin) VALUES
+  ('CAR-SEDAN-2025', 10, 1010, DEFAULT, 1, 15.00, 12.00),
+  ('CAR-SEDAN-2025', 20, 1020, DEFAULT, 1, 20.00, 25.00),
+  ('CAR-SEDAN-2025', 30, 1030, DEFAULT, 1, 10.00, 18.00),
+  ('CAR-SEDAN-2025', 40, 1040, DEFAULT, 1,  8.00, 14.00),
+  ('CAR-SEDAN-2025', 50, 1050, DEFAULT, 1,  6.00, 16.00),
+  ('CAR-SUV-2025',   10, 2010, 2,       2, 18.00, 15.00),
+  ('CAR-SUV-2025',   20, 2020, 2,       2, 25.00, 28.00),
+  ('CAR-SUV-2025',   30, 2030, 2,       2, 12.00, 20.00),
+  ('CAR-SUV-2025',   40, 2040, 2,       2, 10.00, 16.00),
+  ('CAR-SUV-2025',   50, 2050, 2,       2,  8.00, 18.00);
+
+-- ===== PARTSASSEMBLY =====
+-- SEDAN
+INSERT INTO PartsAssembly (ProductCode, PartCode, OperationNum, QuantityPerOper) VALUES
+  ('CAR-SEDAN-2025', 'ENG-ASM',  20, 1),
+  ('CAR-SEDAN-2025', 'RAD-COOL', 20, 1),
+  ('CAR-SEDAN-2025', 'ECU-BASE', 20, 1),
+  ('CAR-SEDAN-2025', 'BAT-12V',  20, 1),
+  ('CAR-SEDAN-2025', 'STR-WHL',  30, 1),
+  ('CAR-SEDAN-2025', 'STR-RACK', 30, 1),
+  ('CAR-SEDAN-2025', 'HDR-L',    40, 1),
+  ('CAR-SEDAN-2025', 'HDR-R',    40, 1),
+  ('CAR-SEDAN-2025', 'BRK-DISC', 50, 2),
+  ('CAR-SEDAN-2025', 'TIRE-205', 50, 4);
+
+-- SUV
+INSERT INTO PartsAssembly (ProductCode, PartCode, OperationNum, QuantityPerOper) VALUES
+  ('CAR-SUV-2025', 'ENG-ASM',  20, 1),
+  ('CAR-SUV-2025', 'RAD-COOL', 20, 1),
+  ('CAR-SUV-2025', 'ECU-BASE', 20, 1),
+  ('CAR-SUV-2025', 'BAT-12V',  20, 1),
+  ('CAR-SUV-2025', 'STR-WHL',  30, 1),
+  ('CAR-SUV-2025', 'STR-RACK', 30, 1),
+  ('CAR-SUV-2025', 'HDR-L',    40, 1),
+  ('CAR-SUV-2025', 'HDR-R',    40, 1),
+  ('CAR-SUV-2025', 'BRK-DISC', 50, 2),
+  ('CAR-SUV-2025', 'TIRE-205', 50, 5);
+
+COMMIT;
+
+ВТОРАЯ ЧАСТЬ.
+
+1) Клиентская часть:
+
+В качестве клиентского приложения разработан REST API сервер на языке Go, который предоставляет HTTP-эндпоинты для работы с базой данных. Приложение использует архитектуру с разделением на слои: handlers (обработчики HTTP-запросов), services (бизнес-логика), repositories (работа с базой данных).
+
+Основные компоненты приложения:
+
+•	Роутер (router) – маршрутизация HTTP-запросов к соответствующим обработчикам;
+•	Handlers – обработчики HTTP-запросов для каждой сущности (Parts, LaborCosts, PartsAssembly);
+•	Services – слой бизнес-логики;
+•	Repositories – слой доступа к данным, выполняющий SQL-запросы к базе данных PostgreSQL.
+
+Приложение предоставляет следующие эндпоинты:
+
+•	GET /api/parts – получение списка всех деталей;
+•	GET /api/parts/:id – получение детали по идентификатору;
+•	POST /api/parts – создание новой детали;
+•	PUT /api/parts/:id – обновление детали;
+•	DELETE /api/parts/:id – удаление детали;
+
+Аналогичные эндпоинты для LaborCosts и PartsAssembly.
+
+Для отображения результата выполнения хранимой процедуры создан эндпоинт:
+
+•	GET /api/sumprices/:productCode – получение общей суммы цен деталей для продукта через вызов хранимой процедуры Get_sum_price.
+
+Пример использования хранимой процедуры в коде:
+
+func (r *sqlRepository) GetSumPrice(ctx context.Context, productCode string) (float64, error) {
+	var total float64
+	err := r.db.QueryRow(ctx, `CALL Get_sum_price($1, $2)`, productCode, &total).Scan(&total)
+	if err != nil {
+		return 0, err
+	}
+	return total, nil
+}
+
+Создано представление (VIEW), которое показывает в виде одной таблицы данные из трёх таблиц, соединенных в соответствии с межтабличными связями между ними.
+
+CREATE VIEW v_product_assembly_labor AS
+SELECT 
+    pa.ProductCode,
+    pa.PartCode,
+    p.PartName,
+    p.PartType,
+    pa.OperationNum,
+    pa.QuantityPerOper,
+    lc.JobCode,
+    lc.WorkerGrade,
+    lc.TarrifCode,
+    lc.PrepTimeInMin,
+    lc.PieceTimeInMin
+FROM PartsAssembly pa
+INNER JOIN Parts p ON pa.PartCode = p.PartCode
+INNER JOIN LaborCosts lc ON pa.ProductCode = lc.ProductCode 
+    AND pa.OperationNum = lc.OperationNum
+ORDER BY pa.ProductCode, pa.OperationNum, pa.PartCode;
+
+Задача-1. Сведения о деталях, используемых в конкретном продукте: наименование детали; номер операции; тип детали; количество на операцию.
+
+1) В первом варианте решения поставленной задачи воспользуемся Set-ориентированными средствами SQL для работы с таблицами.
+
+SELECT 
+    p.PartName,
+    pa.OperationNum,
+    p.PartType,
+    pa.QuantityPerOper
+FROM PartsAssembly pa
+JOIN Parts p ON p.PartCode = pa.PartCode
+WHERE pa.ProductCode = $1
+ORDER BY pa.OperationNum, p.PartName;
+
+Реализация в коде (Set-ориентированный подход):
+
+func (r *sqlRepository) GetPartsByProductSQL(ctx context.Context, productCode string) ([]PartUsageInfo, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT 
+			p.PartName,
+			pa.OperationNum,
+			p.PartType,
+			pa.QuantityPerOper
+		FROM PartsAssembly pa
+		JOIN Parts p ON p.PartCode = pa.PartCode
+		WHERE pa.ProductCode = $1
+		ORDER BY pa.OperationNum, p.PartName;
+	`, productCode)
+	// ... обработка результатов
+}
+
+2) Во втором варианте решения поставленной задачи воспользуемся Record-ориентированными средствами для работы с таблицами, наиболее близкими к традиционным процедурным средствам обработки файлов.
+
+Реализация в коде (Record-ориентированный подход):
+
+func (r *sqlRepository) GetPartsByProductORM(ctx context.Context, productCode string) ([]PartUsageInfo, error) {
+	// Сначала получаем все записи из PartsAssembly для данного продукта
+	rows, err := r.db.Query(ctx, `
+		SELECT PartCode, OperationNum, QuantityPerOper
+		FROM PartsAssembly
+		WHERE ProductCode = $1
+		ORDER BY OperationNum;
+	`, productCode)
+	// ... обработка результатов
+	
+	// Для каждой записи находим соответствующие данные в таблице Parts
+	var results []PartUsageInfo
+	for _, assembly := range assemblies {
+		var partName, partType string
+		err := r.db.QueryRow(ctx, `
+			SELECT PartName, PartType
+			FROM Parts
+			WHERE PartCode = $1;
+		`, assembly.PartCode).Scan(&partName, &partType)
+		// ... формирование результата
+	}
+	return results, nil
+}
+
+К задаче-2 задания создать SQL-запрос с группировкой и решение с помощью record-ориентированных средств.
+
+Задача-2. Для каждого продукта и операции: код продукта; номер операции; подготовительное время; штучное время; доля времени операции в общем времени продукта; максимальное штучное время для продукта.
+
+Запрос с использованием оконных функций:
+
+SELECT 
+    ProductCode,
+    OperationNum,
+    PrepTimeInMin,
+    PieceTimeInMin,
+    CASE 
+        WHEN SUM(PrepTimeInMin + PieceTimeInMin) OVER (PARTITION BY ProductCode) > 0
+        THEN (PrepTimeInMin + PieceTimeInMin)::NUMERIC / 
+             SUM(PrepTimeInMin + PieceTimeInMin) OVER (PARTITION BY ProductCode)
+        ELSE 0
+    END AS time_share,
+    MAX(PieceTimeInMin) OVER (PARTITION BY ProductCode) AS max_piece_time
+FROM LaborCosts
+ORDER BY ProductCode, OperationNum;
+
+Решение с помощью record-ориентированных средств:
+
+func (r *sqlRepository) GetOperationTimeInfo(ctx context.Context) ([]OperationTimeInfo, error) {
+	// Сначала получаем все записи из LaborCosts
+	rows, err := r.db.Query(ctx, `SELECT ProductCode, OperationNum, PrepTimeInMin, PieceTimeInMin FROM LaborCosts`)
+	// ... обработка результатов
+	
+	// Группируем по ProductCode и вычисляем необходимые значения
+	productGroups := make(map[string][]LaborCostRow)
+	for _, row := range allRows {
+		productGroups[row.ProductCode] = append(productGroups[row.ProductCode], row)
+	}
+	
+	// Для каждой группы вычисляем сумму времени и максимальное штучное время
+	for productCode, rows := range productGroups {
+		var totalTime, maxPieceTime float64
+		for _, row := range rows {
+			totalTime += row.PrepTimeInMin + row.PieceTimeInMin
+			if row.PieceTimeInMin > maxPieceTime {
+				maxPieceTime = row.PieceTimeInMin
+			}
+		}
+		// Вычисляем долю для каждой операции
+		for _, row := range rows {
+			timeShare := (row.PrepTimeInMin + row.PieceTimeInMin) / totalTime
+			// ... формирование результата
+		}
+	}
+}
+
+К задаче-3 задания написать две программы: решение с помощью кванторного SQL-запроса с подзапросами и решение с помощью record-ориентированных средств, а также написать выражения на языках РА и РИК решающих данную задачу.
+
+Задача-3. Все детали с ценой > заданного значения, такие что: для каждой операции продукта, где используется эта деталь, количество деталей на операцию > заданного значения.
+
+Запрос с подзапросами:
+
+SELECT DISTINCT p.PartCode, p.PartName
+FROM Parts p
+WHERE p.PlanPrice > $1
+  AND NOT EXISTS (
+    SELECT 1
+    FROM PartsAssembly pa
+    WHERE pa.PartCode = p.PartCode
+      AND pa.QuantityPerOper <= $2
+  );
+
+Решение с помощью record-ориентированных средств:
+
+void ZADACHA3(float minPrice, int minQuantity)
+{
+    bool allValid;
+    this.Text = "Запрос, содержащий подзапросы (Record)";
+    result.Clear();
+    
+    foreach (PartRow pRow in Parts.Rows)
+    {
+        if (pRow.PlanPrice > minPrice)
+        {
+            allValid = true;
+            foreach (PartsAssemblyRow paRow in PartsAssembly.Rows)
+            {
+                if (paRow.PartCode == pRow.PartCode)
+                {
+                    if (paRow.QuantityPerOper <= minQuantity)
+                    {
+                        allValid = false;
+                        break;
+                    }
+                }
+            }
+            
+            if (allValid)
+            {
+                ResultRow zRow = result.NewResultRow();
+                zRow["PartName"] = pRow["PartName"];
+                zRow["PartCode"] = pRow["PartCode"];
+                result.Rows.Add(zRow);
+            }
+        }
+    }
+    dataGridView.Refresh();
+}
+
+Решение задачи 3: выражение на языке Реляционной Алгебры:
+
+π_{PartCode, PartName}(
+  σ_{PlanPrice > minPrice}(
+    Parts
+  )
+  -
+  π_{PartCode, PartName}(
+    σ_{PlanPrice > minPrice AND QuantityPerOper <= minQuantity}(
+      Parts ⨝_{Parts.PartCode = PartsAssembly.PartCode} PartsAssembly
+    )
+  )
+)
+
+Или альтернативный вариант:
+
+π_{PartCode, PartName}(
+  σ_{PlanPrice > minPrice}(
+    Parts
+  )
+  ⨝_{Parts.PartCode = PartsAssembly.PartCode} 
+  σ_{QuantityPerOper > minQuantity}(
+    PartsAssembly
+  )
+)
+
+Решение задачи 3: запрос на языке Реляционного Исчисления Кортежей:
+
+{ t | ∃p ∈ Parts (p.PartCode = t.PartCode ∧ p.PartName = t.PartName ∧ 
+                   p.PlanPrice > minPrice ∧
+                   ∀pa ∈ PartsAssembly (pa.PartCode = p.PartCode → 
+                                         pa.QuantityPerOper > minQuantity)) }
